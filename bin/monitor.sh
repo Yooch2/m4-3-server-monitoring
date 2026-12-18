@@ -75,10 +75,23 @@ check_firewall() {
 }
 
 collect_usage() {
-    # 채운다. CPU 와 메모리와 디스크 사용률을 구해 CPU 와 MEM 과 DISK 에 넣는다.
-    # 명령 후보: top, ps, free, df, awk (/proc/stat 과 /proc/meminfo 를 직접 읽어 계산해도 된다)
-    # 세 값은 프로세스 하나가 아니라 시스템 전체 사용률이다.
-    return 0
+    # CPU: /proc/stat 의 첫 줄을 1초 간격으로 두 번 읽어 그 사이의 변화량으로 구한다.
+    #      이 줄의 숫자는 부팅 이후 누적값이라 한 번만 읽으면 부팅 이후 평균이 나온다.
+    #      전체 변화량에서 idle 변화량을 뺀 만큼이 그 1초 동안 일한 비율이다.
+    local u1 n1 s1 i1 u2 n2 s2 i2
+    read -r _ u1 n1 s1 i1 _ < /proc/stat
+    sleep 1
+    read -r _ u2 n2 s2 i2 _ < /proc/stat
+    CPU="$(awk -v t="$(( (u2+n2+s2+i2) - (u1+n1+s1+i1) ))" -v d="$(( i2-i1 ))" \
+        'BEGIN { if (t <= 0) printf "0.0"; else printf "%.1f", (t-d)*100/t }')"
+
+    # MEM: MemAvailable 은 캐시 중 회수 가능한 몫까지 센 "지금 더 쓸 수 있는 양"이다.
+    #      MemTotal 에서 그만큼을 뺀 비율이 실제 사용률이다. free 의 used 열과 달리 캐시를 사용 중으로 치지 않는다.
+    MEM="$(awk '/^MemTotal:/{t=$2} /^MemAvailable:/{a=$2}
+        END { if (t <= 0) printf "0.0"; else printf "%.1f", (t-a)*100/t }' /proc/meminfo)"
+
+    # DISK: 루트 파티션의 사용률. -P 는 장치 이름이 길어도 한 줄로 내보내 열 번호가 밀리지 않게 한다.
+    DISK="$(df -P / | awk 'NR==2 { sub(/%/, "", $5); print $5 }')"
 }
 
 # ---------------------------------------------------------------
@@ -117,20 +130,28 @@ fi
 
 collect_usage
 
-# 임계값 비교는 세 번 같은 꼴로 쓴다. 조건 자리는 비어 있어 지금은 어느 경고도 찍히지 않는다.
-# 경고는 아래 echo 처럼 콘솔에 찍는 것과 함께 $WARN_FILE 에도 남긴다 (요구사항 4).
+echo "[RESOURCE MONITORING]"
+printf 'CPU Usage : %s%%\n' "$CPU"
+printf 'MEM Usage : %s%%\n' "$MEM"
+printf 'DISK Used : %s%%\n' "$DISK"
+
+# 임계값 비교는 세 번 같은 꼴이다. CPU 와 MEM 은 소수점이 있어 셸의 [ -gt ] 로는 비교할 수 없다.
+# ( [ "21.1" -gt 20 ] 은 정수가 아니라는 오류로 끝난다. ) 그래서 awk 로 수치 비교를 맡긴다.
+# 경고는 warn 이 콘솔과 $WARN_FILE 양쪽에 남긴다 (요구사항 4).
 # 스케줄이 실행할 때는 콘솔 출력이 어디에도 남지 않으므로 그 파일이 없으면 경고가 사라진다.
-# 메모리는 임계값 10% 가 유휴 상태의 사용률보다 낮아 부하 없이도 경고가 찍힐 수 있다.
-if [ -n "" ]; then                          # 채운다. CPU 가 CPU_LIMIT 를 넘는지 비교하는 조건으로 바꾼다.
-    echo "[WARNING] 채운다: CPU 경고 문구"
+# 메모리는 임계값 10% 가 유휴 상태의 사용률보다 낮아 부하 없이도 경고가 찍힌다.
+over() { awk -v v="$1" -v l="$2" 'BEGIN { exit !(v > l) }'; }
+
+if over "$CPU" "$CPU_LIMIT"; then
+    warn "CPU threshold exceeded ($CPU% > $CPU_LIMIT%)"
 fi
 
-if [ -n "" ]; then                          # 채운다. MEM 과 MEM_LIMIT 비교
-    echo "[WARNING] 채운다: 메모리 경고 문구"
+if over "$MEM" "$MEM_LIMIT"; then
+    warn "MEM threshold exceeded ($MEM% > $MEM_LIMIT%)"
 fi
 
-if [ -n "" ]; then                          # 채운다. DISK 와 DISK_LIMIT 비교
-    echo "[WARNING] 채운다: 디스크 경고 문구"
+if over "$DISK" "$DISK_LIMIT"; then
+    warn "DISK threshold exceeded ($DISK% > $DISK_LIMIT%)"
 fi
 
 # ---------------------------------------------------------------
