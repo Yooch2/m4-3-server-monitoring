@@ -11,7 +11,11 @@
 # 1. 경로와 값
 #    스케줄 실행은 로그인 셸의 환경 변수를 물려받지 않으므로 여기서 직접 정한다 (요구사항 6).
 # ---------------------------------------------------------------
-AGENT_HOME=""                               # 채운다. 선행 미션에서 정한 절대 경로. 제공 애플리케이션이 놓인 자리다.
+# cron 은 로그인 셸의 환경 변수도 PATH 도 물려주지 않는다.
+# ss 는 /usr/bin 이라 cron 기본 PATH 로도 닿지만 ufw 는 /usr/sbin 이라 닿지 않는다. 그래서 여기서 직접 정한다.
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+
+AGENT_HOME="/home/agent-admin/agent-app"    # 선행 미션 m4-2 에서 정한 절대 경로. 제공 애플리케이션이 놓인 자리다.
 LOG_FILE="/var/log/agent-app/monitor.log"   # 요구사항 5 가 정한 로그 파일
 WARN_FILE="/var/log/agent-app/monitor-warn.log"  # 요구사항 4 가 정한 경고 전용 파일
 PORT="15034"                                # 요구사항 2 가 정한 관제 대상 포트
