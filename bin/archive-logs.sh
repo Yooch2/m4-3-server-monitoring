@@ -22,7 +22,9 @@ fi
 
 # --- 예외 2: 보관 디렉토리가 없으면 만든다. 권한이 모자라면 여기서 끝낸다 ---
 if [ ! -d "$ARCHIVE_DIR" ]; then
-    if mkdir -p "$ARCHIVE_DIR" 2>/dev/null; then
+    # umask 를 007 로 두고 만든다. 그냥 만들면 실행 계정의 umask(022) 를 따라 755 가 되어
+    # 상위 로그 디렉토리(2770)보다 느슨해진다 (실측). setgid 비트는 상위에서 물려받는다.
+    if ( umask 007; mkdir -p "$ARCHIVE_DIR" ) 2>/dev/null; then
         log "보관 디렉토리를 만들었다: $ARCHIVE_DIR"
     else
         log "보관 디렉토리를 만들 수 없다(권한 부족): $ARCHIVE_DIR"
