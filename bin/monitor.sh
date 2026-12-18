@@ -16,6 +16,7 @@
 export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
 AGENT_HOME="/home/agent-admin/agent-app"    # 선행 미션 m4-2 에서 정한 절대 경로. 제공 애플리케이션이 놓인 자리다.
+APP_BIN="agent-app-linux-arm64"             # 이 서버는 uname -m 이 aarch64 다. x86_64 서버라면 agent-app-linux-x86 으로 바꾼다.
 LOG_FILE="/var/log/agent-app/monitor.log"   # 요구사항 5 가 정한 로그 파일
 WARN_FILE="/var/log/agent-app/monitor-warn.log"  # 요구사항 4 가 정한 경고 전용 파일
 PORT="15034"                                # 요구사항 2 가 정한 관제 대상 포트
@@ -30,19 +31,37 @@ MEM=""
 DISK=""
 
 # ---------------------------------------------------------------
+# 1-1. 경고 기록
+#    요구사항 4 는 종류에 관계없이 모든 경고를 경고 전용 파일에 남기라고 한다.
+#    cron 실행은 콘솔 출력이 어디에도 남지 않으므로 실제 기록은 파일 쪽이다.
+# ---------------------------------------------------------------
+record_warn() {                                 # 경고 전용 파일에만 한 줄 남긴다
+    printf '[%s] [WARNING] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$WARN_FILE"
+}
+
+warn() {                                        # 콘솔과 경고 전용 파일 양쪽에 남긴다
+    echo "[WARNING] $1"
+    record_warn "$1"
+}
+
+# ---------------------------------------------------------------
 # 2. 함수 틀
 #    함수는 정상이면 return 0, 비정상이면 return 1 로 끝낸다. 호출한 쪽이 그 값으로 분기한다.
 # ---------------------------------------------------------------
 check_process() {
-    # 채운다. 관제 대상 프로세스가 있는지 확인하고 프로세스 번호를 PID 에 넣는다.
-    # 명령 후보: pgrep, ps
-    return 0
+    # 이름(comm)은 커널이 15자까지만 보관해 agent-app-linux-arm64 가 agent-app-linux 로 잘린다.
+    # 그래서 이름 조회로는 못 찾고(pgrep agent-app-linux-arm64 -> 종료 코드 1),
+    # 전체 명령줄을 보는 -f 로 조회한다. 패턴에 실행 경로를 통째로 넣어 다른 프로세스와 겹치지 않게 한다.
+    # -u agent-admin 으로 좁히는 이유는 앱을 띄운 root 소유 sudo ... nohup 래퍼도 같은 패턴에 걸리기 때문이다.
+    PID="$(pgrep -u agent-admin -f "$AGENT_HOME/$APP_BIN" | head -n 1)"
+    [ -n "$PID" ]
 }
 
 check_port() {
-    # 채운다. $PORT 가 리슨 상태인지 확인한다.
-    # 명령 후보: ss, netstat, nc
-    return 0
+    # 리슨 중인 소켓을 직접 조회한다. ps 목록을 걸러 보는 방식은 거르는 명령 자신이 목록에 잡혀
+    # 대상이 멈춰도 한 줄이 남는다. -t TCP / -l 리슨만 / -n 포트를 숫자 그대로.
+    # 뒤에 공백을 붙여 15034 로 시작하는 다른 포트(예: 150340)가 섞이지 않게 한다.
+    ss -tln | grep -q ":$PORT "
 }
 
 check_firewall() {
@@ -62,14 +81,25 @@ collect_usage() {
 # 3. 조건 분기 형태
 #    실패로 끝낼 것과 경고만 남길 것을 여기서 나눈다.
 # ---------------------------------------------------------------
-if ! check_process; then
-    echo "채운다: 무엇이 비정상인지 적는다"
+echo "====== SYSTEM MONITOR RESULT ======"
+echo "[HEALTH CHECK]"
+
+if check_process; then
+    printf "Checking process '%s' ... [OK] (PID: %s)\n" "$APP_BIN" "$PID"
+else
+    printf "Checking process '%s' ... [FAIL]\n" "$APP_BIN"
+    record_warn "process '$APP_BIN' not running"
+    echo "[ERROR] health check failed"
     exit 1                                  # 종료 코드 자리. 비정상이면 1 로 끝내고 $LOG_FILE 줄은 남기지 않는다.
                                             # 무엇이 비정상이었는지는 $WARN_FILE 에 한 줄 남긴다 (요구사항 2).
 fi
 
-if ! check_port; then
-    echo "채운다: 무엇이 비정상인지 적는다"
+if check_port; then
+    printf 'Checking port %-26s ... [OK]\n' "$PORT"
+else
+    printf 'Checking port %-26s ... [FAIL]\n' "$PORT"
+    record_warn "port $PORT is not listening"
+    echo "[ERROR] health check failed"
     exit 1                                  # 프로세스 쪽과 같다. $WARN_FILE 에 한 줄 남기고 1 로 끝낸다 (요구사항 2).
 fi
 
