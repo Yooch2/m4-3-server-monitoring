@@ -65,9 +65,13 @@ check_port() {
 }
 
 check_firewall() {
-    # 채운다. 방화벽이 켜져 있는지 확인한다. 스크립트를 돌리는 일반 계정이 읽을 수 있는 수단을 고른다.
-    # 명령 후보: grep, cat, sudo -n ufw status (앞 미션에서 agent-admin 에 허용한 명령. ufw status 자체는 관리자 권한을 요구한다)
-    return 0
+    # ufw status 는 관리자 권한을 요구하지만 선행 미션에서 agent-admin 에만
+    # NOPASSWD 로 허용해 두었다. -n 은 암호를 물어야 하면 묻지 않고 바로 실패하게 한다.
+    # 그래야 cron 처럼 입력 장치가 없는 자리에서 멈추지 않는다.
+    # 권한이 없는 계정으로 돌리면 이 함수는 늘 실패해 방화벽이 켜져 있어도 경고가 매번 남는다.
+    # /etc/ufw/ufw.conf 의 ENABLED 를 읽는 방법도 있으나 그 값은 부팅 시 시작 여부다.
+    # 이 서버를 다시 띄운 직후 ufw.conf 는 ENABLED=yes 인데 ufw status 는 inactive 였다 (실측).
+    sudo -n ufw status 2>/dev/null | grep -q '^Status: active'
 }
 
 collect_usage() {
@@ -103,8 +107,12 @@ else
     exit 1                                  # 프로세스 쪽과 같다. $WARN_FILE 에 한 줄 남기고 1 로 끝낸다 (요구사항 2).
 fi
 
-if ! check_firewall; then
-    echo "[WARNING] firewall 채운다: 경고 문구"      # 경고만 남기고 계속 간다. 종료하지 않는다.
+echo "[STATUS CHECK]"
+if check_firewall; then
+    echo "Checking firewall ... [OK]"
+else
+    echo "Checking firewall ... [FAIL]"
+    warn "firewall inactive"                # 경고만 남기고 계속 간다. 종료하지 않는다.
 fi
 
 collect_usage
