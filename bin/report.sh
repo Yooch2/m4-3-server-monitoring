@@ -33,7 +33,6 @@ fi
 # 시각 비교는 문자열 그대로 한다. YYYY-MM-DD HH:MM:SS 는 자리수가 고정이라
 # 사전순이 곧 시간순이라 날짜를 숫자로 바꾸지 않아도 구간을 자를 수 있다.
 awk -v from="$FROM" -v to="$TO" -v file="$LOG_FILE" '
-function fmt(n) { return (n == int(n)) ? sprintf("%d", n) : sprintf("%.1f", n) }
 {
     # [2026-12-18 13:50:48] 에서 대괄호 안의 시각을 꺼낸다
     if (match($0, /^\[[0-9-]+ [0-9:]+\]/) == 0) { skipped++; next }
@@ -72,9 +71,9 @@ END {
     printf "Samples   : %d\n", n
     printf "---------------------------------\n"
     printf "%-10s %8s %8s %8s\n", "", "AVG", "MAX", "MIN"
-    printf "%-10s %8s %8s %8s\n", "CPU  (%)",  fmt(cs/n), fmt(cmax), fmt(cmin)
-    printf "%-10s %8s %8s %8s\n", "MEM  (%)",  fmt(ms/n), fmt(mmax), fmt(mmin)
-    printf "%-10s %8s %8s %8s\n", "DISK (%)",  fmt(ds/n), fmt(dmax), fmt(dmin)
+    printf "%-10s %8.1f %8.1f %8.1f\n", "CPU  (%)",  cs/n, cmax, cmin
+    printf "%-10s %8.1f %8.1f %8.1f\n", "MEM  (%)",  ms/n, mmax, mmin
+    printf "%-10s %8.1f %8.1f %8.1f\n", "DISK (%)",  ds/n, dmax, dmin
     printf "=================================\n"
     if (skipped > 0) printf "형식이 맞지 않아 건너뛴 줄: %d\n", skipped
 }
