@@ -670,6 +670,33 @@ agent-admin@devbox:/var/log/agent-app$ pgrep -a cron
 미션 6절이 "실행 기록을 확인할 수 없는 환경에서는 로그 증가 여부로 검증한다"고 허용했기에
 위의 줄 수 증가와 타임스탬프 간격으로 확인했다.
 
+### 하루 뒤에 다시 확인
+
+처음 확인한 것은 90초 동안의 증가였다. 그 뒤 서버를 그대로 두고 하루가 지난 뒤에 다시 봤다.
+
+```
+agent-admin@devbox:/var/log/agent-app$ date
+Sat Dec 19 15:13:41 UTC 2026
+agent-admin@devbox:/var/log/agent-app$ wc -l monitor.log
+122 monitor.log
+agent-admin@devbox:/var/log/agent-app$ head -1 monitor.log
+[2026-12-18 14:06:46] PID:765 CPU:3.2% MEM:10.5% DISK_USED:3%
+agent-admin@devbox:/var/log/agent-app$ tail -1 monitor.log
+[2026-12-19 11:21:02] PID:4063 CPU:2.4% MEM:10.6% DISK_USED:3%
+agent-admin@devbox:/var/log/agent-app$ grep -c WARNING monitor.log
+0
+
+```
+
+첫 줄이 `2026-12-18 14:06:46`, 마지막 줄이 `2026-12-19 11:21:02` 이고 122줄이 쌓였다.
+그동안 사람이 실행한 것은 검증용으로 몇 번 돌린 것뿐이고 나머지는 전부 cron 이 남긴 것이다.
+하루가 지나도 **점검 로그에 `WARNING` 이 0건**인 것도 그대로다.
+
+(마지막 줄이 `11:21` 에서 멈춘 것은 그 뒤에 컨테이너를 정지했기 때문이다.
+컨테이너를 다시 띄우면 애플리케이션·방화벽·cron 이 모두 내려가 있어서
+`setup.sh` 를 한 번 더 돌려 되살렸다. 그때 `ufw.conf` 는 `ENABLED=yes` 인데
+`ufw status` 는 `inactive` 인 상태가 다시 나타났다. 4-2절에서 적은 그 상황이다.)
+
 ---
 
 ## 8. 로그 용량 관리 (요구사항 7)
